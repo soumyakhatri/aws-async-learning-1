@@ -1,0 +1,25 @@
+{
+  "name": "email-queue-simulator",
+  "version": "1.0.0",
+  "description": "Hands-on AWS SQS learning project - Email Queue Simulator (Phase 1)",
+  "main": "src/api/server.js",
+  "scripts": {
+    "api": "node src/api/server.js",
+    "worker": "node src/worker/worker.js"
+  },
+  "keywords": [
+    "aws",
+    "sqs",
+    "localstack",
+    "learning"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@aws-sdk/client-sqs": "^3.700.0",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2"
+  }
+}
