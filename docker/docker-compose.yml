@@ -1,0 +1,22 @@
+# LocalStack for Phase 1 SQS learning.
+# Start:  docker compose -f docker/docker-compose.yml up -d
+# Stop:   docker compose -f docker/docker-compose.yml down
+# Logs:   docker compose -f docker/docker-compose.yml logs -f
+
+name: email-queue-localstack
+
+services:
+  localstack:
+    container_name: email-queue-localstack
+    image: localstack/localstack:4.3.0
+    ports:
+      - "4566:4566"
+    environment:
+      - SERVICES=sqs
+      - DEFAULT_REGION=us-east-1
+      - DEBUG=0
+    volumes:
+      - localstack-data:/var/lib/localstack
+
+volumes:
+  localstack-data:
