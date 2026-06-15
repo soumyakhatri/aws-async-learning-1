@@ -4,29 +4,31 @@ Intentional failures and observations. **Predict first, then run, then record.**
 
 ---
 
-## How to use this file
+## Experiment 1 - Visibility timeout (Step 7) - COMPLETE
 
-For each experiment:
-
-1. **Hypothesis** - What do you think will happen?
-2. **Steps** - What you changed or broke
-3. **Observed** - What actually happened
-4. **Takeaway** - Why SQS behaved that way
+See takeaway: receive hides message; delete removes it; redelivery after timeout with new ReceiptHandle.
 
 ---
 
-## Experiment 1 - Visibility timeout (Step 7)
+## Experiment 2 - Dead Letter Queue (Step 8)
 
 ### Hypothesis
 
 *(Fill in before you run)*
 
-- After worker receives a message but skips delete, the message disappears from polling for ___ seconds.
-- Then the same message is delivered again with a ___ ReceiptHandle.
+- After ___ failed receives, the message leaves `email-queue` and appears in `email-queue-dlq`.
+- While failing on the main queue, `ApproximateReceiveCount` increases each time.
 
 ### Steps
 
-1. Optional: shorten visibility timeout to 10s for faster results:
+1. **Create DLQ + redrive policy** (one-time setup):
+   ```powershell
+   Set-Location "d:\Learning\AWS Async Processing Lab"
+   .\scripts\setup-dlq.ps1
+   ```
+   Adds `maxReceiveCount=3` - message moves to DLQ after 3 receives without successful delete.
+
+2. **Short visibility timeout** (faster retries):
    ```powershell
    $env:AWS_ACCESS_KEY_ID = "test"
    $env:AWS_SECRET_ACCESS_KEY = "test"
@@ -34,44 +36,52 @@ For each experiment:
    $env:AWS_ENDPOINT_URL = "http://localhost:4566"
 
    aws sqs set-queue-attributes `
-     --queue-url "<your-queue-url>" `
+     --queue-url "http://sqs.us-east-1.localhost.localstack.cloud:4566/000000000000/email-queue" `
      --attributes VisibilityTimeout=10
    ```
-2. **Stop all other workers** — only one `npm run worker` process should be running. A second worker (often left over from an earlier run) will delete messages on redelivery and make this experiment look broken.
+
+3. **Purge both queues** (clean slate):
    ```powershell
-   Get-CimInstance Win32_Process -Filter "name = 'node.exe'" |
-     Where-Object { $_.CommandLine -like '*worker*' } |
-     Select-Object ProcessId, CommandLine
+   aws sqs purge-queue --queue-url "<main-queue-url>"
+   aws sqs purge-queue --queue-url "<dlq-url>"
    ```
-3. Set `EXPERIMENT_SKIP_DELETE=true` in `.env`
-4. Restart worker: `npm run worker` — confirm you see one pid in `Worker started (pid ...)`
-5. Purge old messages, then send **one** message via API (`POST /send-email`)
-6. Note timestamp when worker logs `[EXPERIMENT] Skipping delete`
-7. Watch worker logs until the **same MessageId** appears again (~10s with the timeout above)
-8. Check invisible count while waiting:
+
+4. In `.env`:
+   ```
+   EXPERIMENT_ALWAYS_FAIL=true
+   EXPERIMENT_SKIP_DELETE=false
+   ```
+   Add `SQS_DLQ_URL` from setup script output.
+
+5. **One worker only** - restart: `npm run worker`
+
+6. Send **one** message via API
+
+7. Watch worker logs - note `[RECEIVE] ApproximateReceiveCount=1`, then `2`, then `3`
+
+8. After count 3, check queues:
    ```powershell
-   aws sqs get-queue-attributes `
-     --queue-url "<your-queue-url>" `
-     --attribute-names ApproximateNumberOfMessages `
-     --attribute-names ApproximateNumberOfMessagesNotVisible
+   aws sqs get-queue-attributes --queue-url "<main-queue-url>" --attribute-names ApproximateNumberOfMessages
+   aws sqs get-queue-attributes --queue-url "<dlq-url>" --attribute-names ApproximateNumberOfMessages
+   aws sqs receive-message --queue-url "<dlq-url>" --max-number-of-messages 1
    ```
-   (Do not comma-separate attribute names — LocalStack returns `InvalidAttributeName`.)
-9. After experiment: set `EXPERIMENT_SKIP_DELETE=false`, restart worker, delete straggler messages
+
+9. **Cleanup:** `EXPERIMENT_ALWAYS_FAIL=false`, restart worker, purge DLQ if needed
 
 ### Observed
 
-*(Fill in after you run)*
+| Receive attempt | ApproximateReceiveCount | Message on main queue? |
+|-----------------|-------------------------|------------------------|
+| 1 | 1 | Yes (invisible to others) |
+| 2 | 2 | Yes (invisible) |
+| 3 | 3 | Yes (invisible) |
+| After 3rd failure | - | **Moved to DLQ** (`ApproximateNumberOfMessages=1` on DLQ) |
 
-| Event | Timestamp / notes |
-|-------|-------------------|
-| First receive | |
-| Message invisible (NotVisible = 1) | |
-| Second receive (redelivery) | |
-| Seconds between first and second receive | |
+DLQ body received: `{"to":"simba@mail.com","subject":"welcome"}`
 
 ### Takeaway
 
-*(Fill in after you run)*
+After `maxReceiveCount=3` failed receives without delete, SQS automatically moved the message to `email-queue-dlq`. The worker never calls a "send to DLQ" API. DLQ lets ops inspect poison messages without blocking the main queue forever.
 
 ---
 
@@ -79,8 +89,8 @@ For each experiment:
 
 | # | Experiment | Phase 1 step | Status |
 |---|------------|--------------|--------|
-| 1 | Skip delete - visibility timeout redelivery | Step 7 | **Run this now** |
-| 2 | Worker always fails - messages move to DLQ | Step 8 | Not started |
+| 1 | Skip delete - visibility timeout redelivery | Step 7 | Done |
+| 2 | Always fail - messages move to DLQ | Step 8 | Done |
 | 3 | Send to standard vs FIFO - compare ordering | Step 9 | Not started |
 
 ---
@@ -90,3 +100,4 @@ For each experiment:
 | Experiment | Your prediction | Actual outcome |
 |------------|-----------------|----------------|
 | 1 - Visibility timeout | | |
+| 2 - DLQ | 3 failures then DLQ; no manual send | Count 1,2,3 then message in email-queue-dlq |

@@ -1,0 +1,6 @@
+{
+  "QueueUrl": "http://sqs.us-east-1.localhost.localstack.cloud:4566/000000000000/email-queue",
+  "Attributes": {
+    "RedrivePolicy": "{\"deadLetterTargetArn\":\"arn:aws:sqs:us-east-1:000000000000:email-queue-dlq\",\"maxReceiveCount\":\"3\"}"
+  }
+}

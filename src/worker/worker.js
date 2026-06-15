@@ -8,6 +8,7 @@ const { sqsClient } = require('../config/sqs');
 const QUEUE_URL = process.env.SQS_QUEUE_URL;
 const POLL_WAIT_SECONDS = 10;
 const EXPERIMENT_SKIP_DELETE = process.env.EXPERIMENT_SKIP_DELETE === 'true';
+const EXPERIMENT_ALWAYS_FAIL = process.env.EXPERIMENT_ALWAYS_FAIL === 'true';
 
 if (!QUEUE_URL) {
   console.error('Missing SQS_QUEUE_URL in .env - copy .env.example to .env and set your queue URL.');
@@ -15,6 +16,10 @@ if (!QUEUE_URL) {
 }
 
 async function processMessage(message) {
+  if (EXPERIMENT_ALWAYS_FAIL) {
+    throw new Error('Simulated processing failure (Step 8 DLQ experiment)');
+  }
+
   const body = JSON.parse(message.Body);
   console.log(`[EMAIL] MessageId: ${message.MessageId} | To: ${body.to} | Subject: ${body.subject}`);
 }
@@ -28,11 +33,17 @@ async function pollForever() {
     console.log('[EXPERIMENT] Watch for redelivery after visibility timeout');
   }
 
+  if (EXPERIMENT_ALWAYS_FAIL) {
+    console.log('[EXPERIMENT] EXPERIMENT_ALWAYS_FAIL=true - processing always throws');
+    console.log('[EXPERIMENT] After maxReceiveCount, message should move to DLQ');
+  }
+
   while (true) {
     const receiveCommand = new ReceiveMessageCommand({
       QueueUrl: QUEUE_URL,
       MaxNumberOfMessages: 1,
       WaitTimeSeconds: POLL_WAIT_SECONDS,
+      AttributeNames: ['ApproximateReceiveCount'],
     });
 
     const result = await sqsClient.send(receiveCommand);
@@ -42,6 +53,9 @@ async function pollForever() {
     }
 
     for (const message of result.Messages) {
+      const receiveCount = message.Attributes?.ApproximateReceiveCount || '?';
+      console.log(`[RECEIVE] ApproximateReceiveCount=${receiveCount}`);
+
       try {
         await processMessage(message);
 
