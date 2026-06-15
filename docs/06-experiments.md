@@ -188,7 +188,7 @@ FIFO dedup blocks duplicate **enqueues**. App dedup blocks duplicate **side effe
 |---|------------|--------------|--------|
 | 1 | Skip delete - visibility timeout redelivery | Step 7 | Done |
 | 2 | Always fail - messages move to DLQ | Step 8 | Done |
-| 3 | Standard vs FIFO - ordering and dedup | Step 9 | **Run this now** |
+| 3 | Standard vs FIFO - ordering and dedup | Step 9 | Done |
 
 ---
 
