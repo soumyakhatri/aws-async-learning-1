@@ -85,13 +85,110 @@ After `maxReceiveCount=3` failed receives without delete, SQS automatically move
 
 ---
 
+## Experiment 3 - Standard vs FIFO (Step 9)
+
+### Hypothesis
+
+*(Fill in before you run)*
+
+- **Standard queue:** Receive order might differ from send order under load (best-effort ordering).
+- **FIFO queue:** With same `MessageGroupId`, receive order will match send order exactly.
+- **FIFO dedup:** Identical body sent twice - only one message enqueued (with content-based dedup).
+
+### Part A - Standard queue
+
+```powershell
+$env:AWS_ACCESS_KEY_ID = "test"
+$env:AWS_SECRET_ACCESS_KEY = "test"
+$env:AWS_DEFAULT_REGION = "us-east-1"
+$env:AWS_ENDPOINT_URL = "http://localhost:4566"
+
+$standardUrl = "http://sqs.us-east-1.localhost.localstack.cloud:4566/000000000000/email-queue"
+aws sqs purge-queue --queue-url $standardUrl
+
+1..5 | ForEach-Object {
+  aws sqs send-message --queue-url $standardUrl --message-body "order-$_"
+}
+
+aws sqs receive-message --queue-url $standardUrl --max-number-of-messages 10 --wait-time-seconds 1
+```
+
+Record body order. Delete messages when done inspecting.
+
+### Part B - FIFO queue
+
+```powershell
+.\scripts\setup-fifo-queue.ps1
+
+$fifoUrl = "http://sqs.us-east-1.localhost.localstack.cloud:4566/000000000000/email-queue.fifo"
+aws sqs purge-queue --queue-url $fifoUrl
+
+1..5 | ForEach-Object {
+  aws sqs send-message `
+    --queue-url $fifoUrl `
+    --message-body "order-$_" `
+    --message-group-id "email-sim-group-1"
+}
+
+aws sqs receive-message --queue-url $fifoUrl --max-number-of-messages 10 --wait-time-seconds 1
+```
+
+Expect strict `order-1` ... `order-5`.
+
+### Part C - FIFO deduplication (optional)
+
+```powershell
+aws sqs send-message --queue-url $fifoUrl --message-body "duplicate-test" --message-group-id "dedup-group"
+aws sqs send-message --queue-url $fifoUrl --message-body "duplicate-test" --message-group-id "dedup-group"
+aws sqs get-queue-attributes --queue-url $fifoUrl --attribute-names ApproximateNumberOfMessages
+```
+
+Predict count before running (often **1** with content-based dedup).
+
+### Part D - Application dedupe in worker (standard queue)
+
+FIFO dedup blocks duplicate **enqueues**. App dedup blocks duplicate **side effects** (second email) - common on standard queues.
+
+1. In `.env`:
+   ```
+   APP_DEDUPE=true
+   EXPERIMENT_SKIP_DELETE=false
+   EXPERIMENT_ALWAYS_FAIL=false
+   ```
+2. Restart worker: `npm run worker`
+3. POST the **same** email twice (two SQS messages, two MessageIds):
+   ```powershell
+   Invoke-RestMethod -Uri "http://localhost:3000/send-email" -Method POST -ContentType "application/json" -Body '{"to":"dedupe@test.com","subject":"Hello"}'
+   Invoke-RestMethod -Uri "http://localhost:3000/send-email" -Method POST -ContentType "application/json" -Body '{"to":"dedupe@test.com","subject":"Hello"}'
+   ```
+4. Expected worker logs:
+   - First: `[EMAIL] ... dedupe@test.com ... Hello`
+   - Second: `[DEDUPE] Duplicate email key "dedupe@test.com|Hello" - skipping send, deleting message`
+
+### Observed
+
+*(Fill in after you run)*
+
+| Queue type | Send order | Receive order |
+|------------|------------|---------------|
+| Standard | 1-5 | |
+| FIFO | 1-5 | |
+| FIFO dedup | same body x2 | count = |
+| App dedupe (Part D) | same POST x2 | 1 `[EMAIL]`, 1 `[DEDUPE]` |
+
+### Takeaway
+
+*(Fill in after you run)*
+
+---
+
 ## Planned experiments
 
 | # | Experiment | Phase 1 step | Status |
 |---|------------|--------------|--------|
 | 1 | Skip delete - visibility timeout redelivery | Step 7 | Done |
 | 2 | Always fail - messages move to DLQ | Step 8 | Done |
-| 3 | Send to standard vs FIFO - compare ordering | Step 9 | Not started |
+| 3 | Standard vs FIFO - ordering and dedup | Step 9 | **Run this now** |
 
 ---
 
@@ -101,3 +198,4 @@ After `maxReceiveCount=3` failed receives without delete, SQS automatically move
 |------------|-----------------|----------------|
 | 1 - Visibility timeout | | |
 | 2 - DLQ | 3 failures then DLQ; no manual send | Count 1,2,3 then message in email-queue-dlq |
+| 3 - Standard vs FIFO | | |
