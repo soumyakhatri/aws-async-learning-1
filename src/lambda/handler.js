@@ -1,6 +1,5 @@
 /**
  * Lambda handler for SQS-triggered email processing.
- * Phase 2 Step 2.1 - invoked locally with a mock event before LocalStack Lambda.
  */
 
 async function processRecord(record) {

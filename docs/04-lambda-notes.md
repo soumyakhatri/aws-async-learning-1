@@ -1,15 +1,15 @@
 ﻿# Lambda Notes
 
-**Phase 2 — in progress (Step 2.2 complete).**
+**Phase 2 — in progress (Step 2.3 complete).**
 
 This file tracks learning as we replace the Node.js worker with an AWS Lambda function triggered by SQS.
 
 ## Planned topics
 
 - [x] Lambda handler structure (Step 2.1)
-- [ ] SQS event payload shape (mock event in Step 2.1; real event in Step 2.3)
+- [x] SQS event payload shape (mock event in Step 2.1; real event in Step 2.3)
 - [x] LocalStack Lambda deployment (Step 2.2)
-- [ ] SQS → Lambda event source mapping (Step 2.3)
+- [x] SQS → Lambda event source mapping (Step 2.3)
 - [ ] Batch processing and partial batch failure reporting (Step 2.5)
 - [ ] Retries and integration with DLQ (Step 2.6)
 - [ ] Local Lambda emulation vs AWS deployment
@@ -77,6 +77,39 @@ This file tracks learning as we replace the Node.js worker with an AWS Lambda fu
 
 ---
 
+## Milestone Summary — Step 2.3
+
+### What we built
+
+- `scripts/setup-lambda-sqs-trigger.ps1` — creates SQS → Lambda event source mapping, sends test message, verifies queue drains
+- `scripts/send-test-email-to-queue.js` — sends test message via Node SDK (same path as Express API)
+
+### What you should understand
+
+- **Event source mapping:** tells Lambda “poll this queue and invoke me when messages arrive”
+- **`--event-source-arn`:** the queue ARN (not URL) — identifies which queue triggers the function
+- **`--batch-size 10`:** up to 10 messages per Lambda invocation (same `Records` array as mock event)
+- **Lambda polls on your behalf:** you no longer run `ReceiveMessage` in application code
+- **Successful handler → delete:** when handler returns without error, Lambda/SQS removes messages from the queue
+- **`ReportBatchItemFailures`:** required on the mapping when handler returns `{ batchItemFailures: [] }` (enabled in setup script)
+- **Stop the Node worker:** worker and Lambda both consume `email-queue` — run only one consumer
+- **LocalStack quirk:** AWS CLI `send-message` from PowerShell can mangle JSON bodies; use SDK/API for reliable tests
+
+### Flow after Step 2.3
+
+```
+POST /send-email  →  SQS email-queue  →  (event source mapping)  →  Lambda email-processor
+```
+
+### What would happen in production?
+
+- Event source mapping created via Console, CLI, Terraform, or SAM
+- Lambda execution role needs `sqs:ReceiveMessage`, `sqs:DeleteMessage`, `sqs:GetQueueAttributes`
+- AWS manages polling infrastructure — no long-running worker process
+- CloudWatch metrics: `Invocations`, `Errors`, `IteratorAge` (lag behind queue)
+
+---
+
 ## Current status
 
-**Step 2.2 complete.** Next: wire SQS → Lambda with event source mapping (Step 2.3).
+**Step 2.3 complete.** Next: end-to-end test via Express API (Step 2.4).
