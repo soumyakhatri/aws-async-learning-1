@@ -5,7 +5,8 @@
   "main": "src/api/server.js",
   "scripts": {
     "api": "node src/api/server.js",
-    "worker": "node src/worker/worker.js"
+    "worker": "node src/worker/worker.js",
+    "invoke-lambda": "node scripts/invoke-handler-local.js"
   },
   "keywords": [
     "aws",
