@@ -1,6 +1,6 @@
 ﻿# Lambda Notes
 
-**Phase 2 — in progress (Step 2.1 complete).**
+**Phase 2 — in progress (Step 2.2 complete).**
 
 This file tracks learning as we replace the Node.js worker with an AWS Lambda function triggered by SQS.
 
@@ -8,7 +8,7 @@ This file tracks learning as we replace the Node.js worker with an AWS Lambda fu
 
 - [x] Lambda handler structure (Step 2.1)
 - [ ] SQS event payload shape (mock event in Step 2.1; real event in Step 2.3)
-- [ ] LocalStack Lambda deployment (Step 2.2)
+- [x] LocalStack Lambda deployment (Step 2.2)
 - [ ] SQS → Lambda event source mapping (Step 2.3)
 - [ ] Batch processing and partial batch failure reporting (Step 2.5)
 - [ ] Retries and integration with DLQ (Step 2.6)
@@ -50,6 +50,33 @@ This file tracks learning as we replace the Node.js worker with an AWS Lambda fu
 
 ---
 
+## Milestone Summary — Step 2.2
+
+### What we built
+
+- `docker/docker-compose.yml` — added `lambda,iam` services and Docker socket mount
+- `scripts/deploy-lambda.ps1` — zips handler, `create-function` / `update-function-code`, test invoke
+- `scripts/mock-sqs-event.json` — shared mock SQS payload for deploy and future tests
+- `dist/lambda/function.zip` — generated deployment package (gitignored)
+
+### What you should understand
+
+- **Deployment package:** Lambda runs code from a `.zip` archive, not your repo folder directly
+- **`handler.handler`:** file `handler.js` + exported function `handler`
+- **Docker socket mount:** LocalStack starts a separate container per Lambda execution (like AWS)
+- **`create-function`:** registers function name, runtime, handler, IAM role, and code zip
+- **`aws lambda invoke`:** manually triggers the function with a JSON payload (mock SQS event here)
+- **Dummy IAM role:** LocalStack accepts `arn:aws:iam::000000000000:role/lambda-role` without creating real IAM
+
+### What would happen in production?
+
+- CI/CD builds zip (or container image) and runs `update-function-code`
+- Real IAM role with `sqs:ReceiveMessage`, `sqs:DeleteMessage`, `logs:CreateLogGroup`, etc.
+- No Docker socket on your machine — AWS runs Lambda in their managed environment
+- Invoke via SQS event source mapping, not manual `lambda invoke`
+
+---
+
 ## Current status
 
-**Step 2.1 complete.** Next: enable Lambda in LocalStack and deploy the function (Step 2.2).
+**Step 2.2 complete.** Next: wire SQS → Lambda with event source mapping (Step 2.3).

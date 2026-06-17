@@ -1,0 +1,18 @@
+{
+  "Records": [
+    {
+      "messageId": "mock-message-id-001",
+      "receiptHandle": "mock-receipt-handle",
+      "body": "{\"to\":\"user@example.com\",\"subject\":\"Hello from LocalStack Lambda\"}",
+      "eventSource": "aws:sqs",
+      "awsRegion": "us-east-1"
+    },
+    {
+      "messageId": "mock-message-id-002",
+      "receiptHandle": "mock-receipt-handle-2",
+      "body": "{\"to\":\"another@example.com\",\"subject\":\"Batch message two\"}",
+      "eventSource": "aws:sqs",
+      "awsRegion": "us-east-1"
+    }
+  ]
+}

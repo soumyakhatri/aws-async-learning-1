@@ -1,4 +1,4 @@
-# LocalStack for Phase 1 SQS learning.
+# LocalStack for SQS (Phase 1) and Lambda (Phase 2).
 # Start:  docker compose -f docker/docker-compose.yml up -d
 # Stop:   docker compose -f docker/docker-compose.yml down
 # Logs:   docker compose -f docker/docker-compose.yml logs -f
@@ -12,11 +12,12 @@ services:
     ports:
       - "4566:4566"
     environment:
-      - SERVICES=sqs
+      - SERVICES=sqs,lambda,iam
       - DEFAULT_REGION=us-east-1
       - DEBUG=0
     volumes:
       - localstack-data:/var/lib/localstack
+      - /var/run/docker.sock:/var/run/docker.sock
 
 volumes:
   localstack-data:
