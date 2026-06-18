@@ -182,13 +182,70 @@ FIFO dedup blocks duplicate **enqueues**. App dedup blocks duplicate **side effe
 
 ---
 
+## Experiment 4 - Lambda partial batch failure (Step 2.5)
+
+### Hypothesis
+
+*(Fill in before you run)*
+
+- Lambda receives multiple messages in **one invocation** (batch).
+- Messages with subject `FAIL:...` fail; others succeed in the same batch.
+- Successful messages are **deleted** from the queue; only the failed one remains (visible again after visibility timeout).
+
+### Steps
+
+1. **Redeploy handler** (after Step 2.5 code changes):
+   ```powershell
+   .\scripts\deploy-lambda.ps1
+   ```
+
+2. **Purge queue** (clean slate):
+   ```powershell
+   $env:AWS_ACCESS_KEY_ID = "test"
+   $env:AWS_SECRET_ACCESS_KEY = "test"
+   $env:AWS_DEFAULT_REGION = "us-east-1"
+   $env:AWS_ENDPOINT_URL = "http://localhost:4566"
+
+   aws sqs purge-queue --queue-url "http://sqs.us-east-1.localhost.localstack.cloud:4566/000000000000/email-queue"
+   ```
+
+3. **Send batch** (4 ok + 1 poison):
+   ```powershell
+   node scripts/send-batch-test-emails.js
+   ```
+
+4. **Watch Lambda logs**:
+   ```powershell
+   docker ps --format "{{.Names}}" | Select-String lambda | ForEach-Object { docker logs $_ --tail 20 }
+   ```
+
+5. **Check queue depth**:
+   ```powershell
+   aws sqs get-queue-attributes --queue-url "<queue-url>" --attribute-names All `
+     --query "Attributes.{Visible:ApproximateNumberOfMessages,NotVisible:ApproximateNumberOfMessagesNotVisible}"
+   ```
+
+### Expected observations
+
+- One invocation with `5 record(s)`
+- `[BATCH] Success: 4, Failed: 1`
+- Four `[EMAIL]` lines for ok messages; one `[ERROR]` for poison
+- Queue: `Visible: 0`, `NotVisible: 1` (poison in flight, will retry)
+
+### Takeaway
+
+*(Fill in after you run)*
+
+---
+
 ## Planned experiments
 
-| # | Experiment | Phase 1 step | Status |
-|---|------------|--------------|--------|
-| 1 | Skip delete - visibility timeout redelivery | Step 7 | Done |
-| 2 | Always fail - messages move to DLQ | Step 8 | Done |
-| 3 | Standard vs FIFO - ordering and dedup | Step 9 | Done |
+| # | Experiment | Phase | Status |
+|---|------------|-------|--------|
+| 1 | Skip delete - visibility timeout redelivery | Phase 1 Step 7 | Done |
+| 2 | Always fail - messages move to DLQ | Phase 1 Step 8 | Done |
+| 3 | Standard vs FIFO - ordering and dedup | Phase 1 Step 9 | Done |
+| 4 | Lambda partial batch failure | Phase 2 Step 2.5 | Ready |
 
 ---
 

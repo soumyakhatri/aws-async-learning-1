@@ -1,6 +1,6 @@
 ﻿# Lambda Notes
 
-**Phase 2 — in progress (Step 2.4 complete).**
+**Phase 2 — in progress (Step 2.5 complete).**
 
 This file tracks learning as we replace the Node.js worker with an AWS Lambda function triggered by SQS.
 
@@ -10,7 +10,7 @@ This file tracks learning as we replace the Node.js worker with an AWS Lambda fu
 - [x] SQS event payload shape (mock event in Step 2.1; real event in Step 2.3)
 - [x] LocalStack Lambda deployment (Step 2.2)
 - [x] SQS → Lambda event source mapping (Step 2.3)
-- [ ] Batch processing and partial batch failure reporting (Step 2.5)
+- [x] Batch processing and partial batch failure reporting (Step 2.5)
 - [ ] Retries and integration with DLQ (Step 2.6)
 - [ ] Local Lambda emulation vs AWS deployment
 
@@ -171,6 +171,45 @@ Expected: `[EMAIL] MessageId: <same id> | To: e2e@example.com | Subject: Step 2.
 
 ---
 
+## Milestone Summary — Step 2.5
+
+### What we built
+
+- Updated `src/lambda/handler.js` — per-record try/catch, returns `{ batchItemFailures: [{ itemIdentifier }] }`
+- `scripts/send-batch-test-emails.js` — sends 5 messages (4 ok, 1 poison with `FAIL:` subject prefix)
+- Experiment hook: subject starting with `FAIL:` throws (simulates poison message)
+
+### What you should understand
+
+- **Batch invocation:** Lambda received **5 records in one invocation** (`event.Records.length === 5`)
+- **Without partial batch response:** if one message in a batch fails, the **entire batch** can be retried (all 5 processed again)
+- **With `ReportBatchItemFailures`:** return failed message IDs in `batchItemFailures`; **successful messages are deleted**, only failures retry
+- **`itemIdentifier`:** must be the SQS `messageId` of the failed record
+- **Per-record try/catch:** process each record independently; collect failures instead of throwing from handler
+
+### Verified outcome
+
+```
+Lambda invoked - 5 record(s)
+[EMAIL] ... Batch test 1 - ok
+[EMAIL] ... Batch test 2 - ok
+[ERROR] MessageId ... failed: FAIL: poison message
+[EMAIL] ... Batch test 4 - ok
+[EMAIL] ... Batch test 5 - ok
+[BATCH] Success: 4, Failed: 1
+```
+
+Queue after: `Visible: 0`, `NotVisible: 1` — poison message in flight, will retry after visibility timeout.
+
+### What would happen in production?
+
+- Always enable `ReportBatchItemFailures` when processing SQS batches
+- Avoid re-processing successful messages on partial failure (saves cost, prevents duplicate emails)
+- Pair with DLQ (Step 2.6) so poison messages eventually leave the main queue
+- Make handlers **idempotent** — retries can still happen
+
+---
+
 ## Current status
 
-**Step 2.4 complete.** Next: batch processing and partial batch failures (Step 2.5).
+**Step 2.5 complete.** Next: DLQ behavior with Lambda (Step 2.6).
