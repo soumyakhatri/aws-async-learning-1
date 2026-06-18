@@ -1,6 +1,6 @@
 ﻿# Lambda Notes
 
-**Phase 2 — in progress (Step 2.3 complete).**
+**Phase 2 — in progress (Step 2.4 complete).**
 
 This file tracks learning as we replace the Node.js worker with an AWS Lambda function triggered by SQS.
 
@@ -110,6 +110,67 @@ POST /send-email  →  SQS email-queue  →  (event source mapping)  →  Lambda
 
 ---
 
+## Milestone Summary — Step 2.4
+
+### What we did
+
+End-to-end test — no new code. Verified the full Phase 2 pipeline:
+
+```
+Postman/curl  →  POST /send-email  →  SQS  →  Lambda  →  [EMAIL] log
+```
+
+### Procedure
+
+1. **Prerequisites:** LocalStack running, `deploy-lambda.ps1` and `setup-lambda-sqs-trigger.ps1` already run
+2. **Stop worker:** `npm run worker` must NOT be running
+3. **Start API:** `npm run api` (Terminal 1)
+4. **Send request** (Postman or PowerShell):
+
+```powershell
+Invoke-RestMethod -Method POST -Uri "http://localhost:3000/send-email" `
+  -ContentType "application/json" `
+  -Body '{"to":"e2e@example.com","subject":"Step 2.4 end-to-end test"}'
+```
+
+5. **Expected API response (HTTP 202):**
+
+```json
+{ "message": "Email queued", "messageId": "..." }
+```
+
+6. **Check Lambda logs** (within a few seconds):
+
+```powershell
+docker ps --format "{{.Names}}" | Select-String lambda | ForEach-Object { docker logs $_ --tail 10 }
+```
+
+Expected: `[EMAIL] MessageId: <same id> | To: e2e@example.com | Subject: Step 2.4 end-to-end test`
+
+### What you should understand
+
+- **API is producer-only** — returns 202 immediately; does not wait for Lambda
+- **Same message flows through Phase 1 path** — `SendMessage` with JSON body `{ to, subject }`
+- **Lambda is the consumer now** — replaces `npm run worker` for this queue
+- **MessageId links producer to consumer** — compare API response `messageId` with Lambda log `MessageId`
+- **Async by design** — HTTP response and email processing happen in separate processes
+
+### Three processes in Phase 2 (local)
+
+| Process | Role | Command |
+|---------|------|---------|
+| LocalStack | SQS + Lambda emulator | `docker compose -f docker/docker-compose.yml up -d` |
+| Express API | Producer | `npm run api` |
+| Lambda | Consumer (via event source mapping) | Deployed in LocalStack — no terminal to run |
+
+### What would happen in production?
+
+- API on API Gateway / ALB; Lambda auto-scales with queue depth
+- Client gets 202 quickly; processing happens asynchronously at Lambda scale
+- Trace requests via `messageId` in logs (CloudWatch), X-Ray, or structured logging
+
+---
+
 ## Current status
 
-**Step 2.3 complete.** Next: end-to-end test via Express API (Step 2.4).
+**Step 2.4 complete.** Next: batch processing and partial batch failures (Step 2.5).
