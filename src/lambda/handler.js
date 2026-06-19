@@ -1,9 +1,13 @@
 /**
  * Lambda handler for SQS-triggered email processing.
  * Step 2.5 - partial batch failure reporting via batchItemFailures.
+ * Step 2.6 - log ApproximateReceiveCount for DLQ experiment.
  */
 
 async function processRecord(record) {
+  const receiveCount = record.attributes?.ApproximateReceiveCount || '?';
+  console.log(`[RECEIVE] ApproximateReceiveCount=${receiveCount}`);
+
   const body = JSON.parse(record.body);
 
   // Experiment hook: subject starting with "FAIL:" simulates a poison message

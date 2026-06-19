@@ -1,6 +1,6 @@
 ﻿# Lambda Notes
 
-**Phase 2 — in progress (Step 2.5 complete).**
+**Phase 2 — in progress (Step 2.6 complete).**
 
 This file tracks learning as we replace the Node.js worker with an AWS Lambda function triggered by SQS.
 
@@ -11,7 +11,7 @@ This file tracks learning as we replace the Node.js worker with an AWS Lambda fu
 - [x] LocalStack Lambda deployment (Step 2.2)
 - [x] SQS → Lambda event source mapping (Step 2.3)
 - [x] Batch processing and partial batch failure reporting (Step 2.5)
-- [ ] Retries and integration with DLQ (Step 2.6)
+- [x] Retries and integration with DLQ (Step 2.6)
 - [ ] Local Lambda emulation vs AWS deployment
 
 ---
@@ -210,6 +210,39 @@ Queue after: `Visible: 0`, `NotVisible: 1` — poison message in flight, will re
 
 ---
 
+---
+
+## Milestone Summary — Step 2.6
+
+### What we built
+
+- Handler logs `ApproximateReceiveCount` (same as Phase 1 worker)
+- `scripts/run-lambda-dlq-experiment.ps1` — sets up DLQ, purges queues, sends poison message, watches DLQ
+
+### What you should understand
+
+- **Same DLQ rules as Phase 1** — redrive policy on main queue; SQS moves message after `maxReceiveCount`
+- **Lambda never sends to DLQ** — reports failure via `batchItemFailures`; SQS handles the rest
+- **Receive count increments** on each failed delivery: 1 → 2 → 3 → DLQ
+- **Purge both queues** before experiment — leftover messages from Step 2.5 would confuse results
+
+### Verified outcome
+
+```
+ApproximateReceiveCount=1  → [ERROR] FAIL: DLQ experiment
+ApproximateReceiveCount=2  → [ERROR] ...
+ApproximateReceiveCount=3  → [ERROR] ...
+DLQ visible=1, main queue empty
+```
+
+### What would happen in production?
+
+- CloudWatch alarm on DLQ depth > 0
+- On-call inspects DLQ payload, fixes bug, replays or discards
+- Same redrive policy whether consumer is Lambda, ECS, or worker
+
+---
+
 ## Current status
 
-**Step 2.5 complete.** Next: DLQ behavior with Lambda (Step 2.6).
+**Step 2.6 complete.** Next: Phase 2 wrap-up — local vs AWS comparison (Step 2.7).

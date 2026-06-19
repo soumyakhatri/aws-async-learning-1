@@ -1,6 +1,6 @@
 /**
  * Send a test email message to SQS (same JSON shape as the Express API).
- * Usage: node scripts/send-test-email-to-queue.js [queueUrl]
+ * Usage: node scripts/send-test-email-to-queue.js [queueUrl] [to] [subject]
  */
 
 require('dotenv').config();

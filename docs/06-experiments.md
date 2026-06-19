@@ -245,7 +245,53 @@ FIFO dedup blocks duplicate **enqueues**. App dedup blocks duplicate **side effe
 | 1 | Skip delete - visibility timeout redelivery | Phase 1 Step 7 | Done |
 | 2 | Always fail - messages move to DLQ | Phase 1 Step 8 | Done |
 | 3 | Standard vs FIFO - ordering and dedup | Phase 1 Step 9 | Done |
-| 4 | Lambda partial batch failure | Phase 2 Step 2.5 | Ready |
+| 4 | Lambda partial batch failure | Phase 2 Step 2.5 | Done |
+| 5 | Lambda DLQ - poison message after maxReceiveCount | Phase 2 Step 2.6 | Ready |
+
+---
+
+## Experiment 5 - Lambda DLQ (Step 2.6)
+
+### Hypothesis
+
+*(Fill in before you run)*
+
+- One poison message (`FAIL: DLQ experiment`) fails on every Lambda invocation.
+- `ApproximateReceiveCount` increases: 1, 2, 3.
+- After 3rd failure, **SQS** (not Lambda) moves message to `email-queue-dlq`.
+
+### Steps
+
+1. **Redeploy handler** (logs receive count):
+   ```powershell
+   .\scripts\deploy-lambda.ps1
+   ```
+
+2. **Run experiment** (sets up DLQ, purges, sends poison, watches DLQ):
+   ```powershell
+   .\scripts\run-lambda-dlq-experiment.ps1
+   ```
+
+3. **Watch Lambda logs** (another terminal):
+   ```powershell
+   docker ps --format "{{.Names}}" | Select-String lambda | ForEach-Object { docker logs $_ -f }
+   ```
+
+4. **Inspect DLQ message**:
+   ```powershell
+   aws sqs receive-message --queue-url "<SQS_DLQ_URL from .env>" --max-number-of-messages 1
+   ```
+
+### Expected observations
+
+- `[RECEIVE] ApproximateReceiveCount=1`, then `2`, then `3`
+- `[ERROR]` on each attempt for same MessageId
+- Script reports `[OK] Message moved to DLQ after 3 failed receives`
+- Main queue empty; DLQ has 1 message
+
+### Takeaway
+
+*(Fill in after you run)*
 
 ---
 
